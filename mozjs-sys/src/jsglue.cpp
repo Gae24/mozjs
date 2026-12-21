@@ -1320,12 +1320,28 @@ bool PendingExceptionStackInfo(JSContext* cx, StringCallback callback,
       return false;
     }
 
-    const char* message = aReport->message().c_str();
-    if (!message) {
-      message = builder.toStringResult().c_str();
-    }
+    if (aReport->message()) {
+      // Attempt to prepend the name of the error to the error message.
+      JSLinearString* name = js::GetErrorTypeName(cx, aReport->exnType);
+      if (name) {
+        mozilla::Vector<char, 16> nameBuf;
 
-    callback(message, strlen(message), message_target);
+        size_t length = JS::GetDeflatedUTF8StringLength(name);
+        if (!nameBuf.resizeUninitialized(length)) {
+          return false;
+        }
+        size_t written = JS::DeflateStringToUTF8Buffer(
+            name, mozilla::Span(nameBuf.begin(), length));
+
+        callback(nameBuf.begin(), length, message_target);
+        callback(": ", 2, message_target);
+      }
+      const char* message = aReport->message().c_str();
+      callback(message, strlen(message), message_target);
+    } else {
+      const char* message = builder.toStringResult().c_str();
+      callback(message, strlen(message), message_target);
+    }
 
     const char* filename = aReport->filename.c_str();
     if (filename) {
